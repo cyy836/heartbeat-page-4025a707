@@ -271,7 +271,12 @@
     const context = canvas.getContext("2d");
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let particles = [];
+    let links = [];
+    let sparks = [];
     let beatUntil = 0;
+    let pointer = { x: -1000, y: -1000, active: false };
+    let canvasSize = { width: 0, height: 0 };
+    const particleColors = ["#ffb8c5", "#ff7897", "#ef4f79", "#d93365", "#fff0eb"];
 
     for (let i = 0; i < 12; i++) {
       const heart = document.createElement("span");
@@ -315,63 +320,213 @@
       return inside;
     }
 
+    function isInsideHeart(x, y, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const a = polygon[i];
+        const b = polygon[j];
+        if ((a.y > y) !== (b.y > y) &&
+            x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    function connectParticles(points, spacing) {
+      const cellSize = spacing * 1.7;
+      const buckets = new Map();
+      const key = (x, y) => `${x},${y}`;
+      const cells = points.map((point, index) => {
+        const cellX = Math.floor(point.x / cellSize);
+        const cellY = Math.floor(point.y / cellSize);
+        const cellKey = key(cellX, cellY);
+        if (!buckets.has(cellKey)) buckets.set(cellKey, []);
+        buckets.get(cellKey).push(index);
+        return { cellX, cellY };
+      });
+      const result = [];
+      const maxDistance = spacing * 1.72;
+
+      points.forEach((point, index) => {
+        const cell = cells[index];
+        for (let ox = -1; ox <= 1; ox++) {
+          for (let oy = -1; oy <= 1; oy++) {
+            const nearby = buckets.get(key(cell.cellX + ox, cell.cellY + oy)) || [];
+            for (const otherIndex of nearby) {
+              if (otherIndex <= index) continue;
+              const other = points[otherIndex];
+              const distance = Math.hypot(point.x - other.x, point.y - other.y);
+              if (distance < maxDistance) {
+                result.push({ a: index, b: otherIndex, strength: 1 - distance / maxDistance });
+              }
+            }
+          }
+        }
+      });
+      return result;
+    }
+
     function resizeCanvas() {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(rect.width * dpr);
       canvas.height = Math.round(rect.height * dpr);
       context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvasSize = { width: rect.width, height: rect.height };
 
       const outline = heartOutline(rect.width, rect.height);
       const xs = outline.map((point) => point.x);
       const ys = outline.map((point) => point.y);
       const left = Math.min(...xs), right = Math.max(...xs);
       const top = Math.min(...ys), bottom = Math.max(...ys);
-      particles = [];
+      const spacing = Math.max(4.6, rect.width / 44);
+      const candidates = [];
 
-      while (particles.length < 460) {
-        const x = left + Math.random() * (right - left);
-        const y = top + Math.random() * (bottom - top);
-        if (isInsideHeart(x, y, outline)) {
-          particles.push({
-            x, y,
-            radius: 1 + Math.random() * 1.45,
-            phase: Math.random() * Math.PI * 2,
-            drift: 1 + Math.random() * 2
-          });
+      let row = 0;
+      for (let y = top; y <= bottom; y += spacing, row++) {
+        const rowOffset = row % 2 ? spacing / 2 : 0;
+        for (let x = left + rowOffset; x <= right; x += spacing) {
+          const point = {
+            x: x + (Math.random() - .5) * spacing * .28,
+            y: y + (Math.random() - .5) * spacing * .28
+          };
+          if (isInsideHeart(point.x, point.y, outline)) candidates.push(point);
         }
       }
+
+      const stride = Math.max(1, Math.ceil(candidates.length / 520));
+      particles = [];
+      for (let i = 0; i < candidates.length; i += stride) {
+        const target = candidates[i];
+        particles.push({
+          x: target.x + (Math.random() - .5) * 2,
+          y: target.y + (Math.random() - .5) * 2,
+          homeX: target.x,
+          homeY: target.y,
+          vx: 0,
+          vy: 0,
+          radius: .75 + Math.random() * 1.15,
+          phase: Math.random() * Math.PI * 2,
+          palette: Math.floor(Math.random() * particleColors.length),
+          opacity: .58 + Math.random() * .42
+        });
+      }
+      links = connectParticles(particles, spacing);
     }
 
     function drawParticles(now) {
-      const rect = canvas.getBoundingClientRect();
-      const width = rect.width, height = rect.height;
+      const { width, height } = canvasSize;
       context.clearRect(0, 0, width, height);
-      const pulse = now < beatUntil
-        ? 1 + .14 * Math.sin((1 - (beatUntil - now) / 720) * Math.PI * 3)
-        : 1;
-      context.save();
-      context.translate(width / 2, height / 2);
-      context.scale(pulse, pulse);
-      context.translate(-width / 2, -height / 2);
-
-      for (const particle of particles) {
-        const shimmer = reduceMotion ? .82 : .62 + .38 * Math.sin(now / 430 + particle.phase);
-        const sway = reduceMotion ? 0 : Math.sin(now / 780 + particle.phase) * particle.drift;
-        const gradient = context.createLinearGradient(0, particle.y, width, particle.y + 30);
-        gradient.addColorStop(0, `rgba(255, 169, 187, ${shimmer})`);
-        gradient.addColorStop(.55, `rgba(249, 83, 126, ${shimmer})`);
-        gradient.addColorStop(1, `rgba(204, 39, 91, ${shimmer})`);
-        context.beginPath();
-        context.fillStyle = gradient;
-        context.shadowColor = `rgba(240, 74, 119, ${shimmer * .56})`;
-        context.shadowBlur = 5;
-        context.arc(particle.x + sway, particle.y, particle.radius, 0, Math.PI * 2);
-        context.fill();
+      if (!width || !height) {
+        window.requestAnimationFrame(drawParticles);
+        return;
       }
 
-      context.restore();
+      const dt = Math.min(32, now - (drawParticles.lastTime || now)) / 1000;
+      drawParticles.lastTime = now;
+      const activeBeat = Math.max(0, (beatUntil - now) / 720);
+      const beatScale = 1 + .09 * activeBeat * Math.sin((1 - activeBeat) * Math.PI * 3);
+      const centerX = width / 2, centerY = height / 2;
+      const pointerRadius = Math.max(42, width * .29);
+
+      for (const particle of particles) {
+        const idle = reduceMotion ? 0 : Math.sin(now / 680 + particle.phase) * .75;
+        let targetX = centerX + (particle.homeX - centerX) * beatScale;
+        let targetY = centerY + (particle.homeY - centerY) * beatScale;
+        targetX += idle;
+        targetY += reduceMotion ? 0 : Math.cos(now / 760 + particle.phase) * .75;
+
+        if (pointer.active) {
+          const dx = particle.x - pointer.x;
+          const dy = particle.y - pointer.y;
+          const distance = Math.hypot(dx, dy);
+          if (distance < pointerRadius && distance > .01) {
+            const force = Math.pow(1 - distance / pointerRadius, 2) * 25;
+            targetX += (dx / distance) * force;
+            targetY += (dy / distance) * force;
+          }
+        }
+
+        particle.vx += ((targetX - particle.x) * 46 - particle.vx * 9) * dt;
+        particle.vy += ((targetY - particle.y) * 46 - particle.vy * 9) * dt;
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+      }
+
+      const connectionAlpha = reduceMotion ? .11 : .085 + .025 * Math.sin(now / 600);
+      context.lineWidth = .65;
+      context.strokeStyle = `rgba(229, 71, 112, ${connectionAlpha})`;
+      context.beginPath();
+      for (const link of links) {
+        const a = particles[link.a], b = particles[link.b];
+        context.moveTo(a.x, a.y);
+        context.lineTo(b.x, b.y);
+      }
+      context.stroke();
+
+      const glow = context.createRadialGradient(centerX, centerY, 1, centerX, centerY, width * .48);
+      glow.addColorStop(0, "rgba(255, 110, 147, .13)");
+      glow.addColorStop(.58, "rgba(248, 91, 132, .045)");
+      glow.addColorStop(1, "rgba(248, 91, 132, 0)");
+      context.fillStyle = glow;
+      context.fillRect(0, 0, width, height);
+
+      const palettes = particleColors.map(() => []);
+      for (const particle of particles) {
+        palettes[particle.palette].push(particle);
+      }
+      context.shadowBlur = 0;
+      palettes.forEach((group, palette) => {
+        context.fillStyle = particleColors[palette];
+        for (const particle of group) {
+          const twinkle = reduceMotion ? .9 : .72 + .28 * Math.sin(now / 390 + particle.phase);
+          context.globalAlpha = particle.opacity * twinkle;
+        context.beginPath();
+          context.arc(particle.x, particle.y, particle.radius * (.88 + twinkle * .16), 0, Math.PI * 2);
+        context.fill();
+        }
+      });
+      context.globalAlpha = 1;
+
+      sparks = sparks.filter((spark) => spark.life > 0);
+      for (const spark of sparks) {
+        spark.life -= dt;
+        spark.vx *= Math.pow(.12, dt);
+        spark.vy = spark.vy * Math.pow(.12, dt) + 60 * dt;
+        spark.x += spark.vx * dt;
+        spark.y += spark.vy * dt;
+        const alpha = Math.max(0, spark.life / spark.maxLife);
+        context.globalAlpha = alpha;
+        context.fillStyle = spark.color;
+        context.shadowColor = spark.color;
+        context.shadowBlur = 10 * alpha;
+        context.beginPath();
+        context.arc(spark.x, spark.y, spark.radius * (.5 + alpha), 0, Math.PI * 2);
+        context.fill();
+      }
+      context.globalAlpha = 1;
+      context.shadowBlur = 0;
+
       window.requestAnimationFrame(drawParticles);
+    }
+
+    function emitBurst(x, y) {
+      const count = 54;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - .5) * .18;
+        const speed = 45 + Math.random() * 145;
+        sparks.push({
+          x, y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 1 + Math.random() * 2,
+          color: particleColors[Math.floor(Math.random() * particleColors.length)],
+          life: .45 + Math.random() * .65,
+          maxLife: 1.1
+        });
+      }
+      if (sparks.length > 110) sparks.splice(0, sparks.length - 110);
     }
 
     resizeCanvas();
@@ -383,6 +538,10 @@
       void heartButton.offsetWidth;
       heartButton.classList.add("beat");
       beatUntil = performance.now() + 720;
+      const rect = canvas.getBoundingClientRect();
+      const x = event?.clientX ? event.clientX - rect.left : rect.width / 2;
+      const y = event?.clientY ? event.clientY - rect.top : rect.height / 2;
+      emitBurst(x, y);
 
       if (event && event.clientX) {
         const ring = document.createElement("span");
@@ -393,6 +552,14 @@
         ring.addEventListener("animationend", () => ring.remove());
       }
     }
+
+    canvas.addEventListener("pointermove", (event) => {
+      const rect = canvas.getBoundingClientRect();
+      pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top, active: true };
+    });
+    canvas.addEventListener("pointerleave", () => {
+      pointer.active = false;
+    });
 
     heartButton.addEventListener("pointerdown", beat);
     heartButton.addEventListener("keydown", (event) => {
