@@ -75,7 +75,7 @@
       position: relative;
       display: grid;
       place-items: center;
-      width: clamp(270px, 72vw, 340px);
+      width: min(78vw, 340px);
       aspect-ratio: 1;
     }
 
@@ -124,7 +124,7 @@
       touch-action: manipulation;
       -webkit-tap-highlight-color: transparent;
       filter: drop-shadow(0 22px 18px rgba(211, 77, 118, .24));
-      animation: heartbeat 1.25s ease-in-out infinite;
+      animation: heartbeat 1.55s cubic-bezier(.42, 0, .28, 1) infinite;
       will-change: transform;
     }
 
@@ -133,7 +133,7 @@
     }
 
     .heart-button.beat {
-      animation: beatNow .55s cubic-bezier(.2, .75, .35, 1);
+      animation: beatNow .82s cubic-bezier(.18, .72, .24, 1);
     }
 
     .heart {
@@ -197,18 +197,19 @@
 
     @keyframes heartbeat {
       0%, 100% { transform: scale(1); }
-      10% { transform: scale(.94); }
-      20% { transform: scale(1.12); }
-      32% { transform: scale(.98); }
-      42% { transform: scale(1.06); }
-      58% { transform: scale(1); }
+      8% { transform: scale(1.035); }
+      15% { transform: scale(1); }
+      23% { transform: scale(1.065); }
+      33% { transform: scale(1); }
     }
 
     @keyframes beatNow {
       0% { transform: scale(1); }
-      24% { transform: scale(.78); }
-      50% { transform: scale(1.28) rotate(3deg); }
-      72% { transform: scale(.94) rotate(-2deg); }
+      20% { transform: scale(.94); }
+      37% { transform: scale(1.15); }
+      53% { transform: scale(.985); }
+      68% { transform: scale(1.075); }
+      83% { transform: scale(.998); }
       100% { transform: scale(1); }
     }
 
@@ -252,7 +253,7 @@
         <span class="twinkle one" aria-hidden="true"></span>
         <span class="twinkle two" aria-hidden="true"></span>
         <span class="twinkle three" aria-hidden="true"></span>
-        <button class="heart-button" id="heartButton" type="button" aria-label="点一下让粒子爱心跳动">
+        <button class="heart-button" id="heartButton" type="button" aria-label="点一下让爱心粒子散开再聚拢">
           <canvas class="heart-particles" id="heartCanvas" aria-hidden="true"></canvas>
         </button>
       </div>
@@ -260,7 +261,7 @@
         <path class="wave-base" d="M4 23h66l10-1 9-15 12 31 12-24 10 9h103"/>
         <path class="wave-trace" d="M4 23h66l10-1 9-15 12 31 12-24 10 9h103"/>
       </svg>
-      <p class="hint">点一下心 ❤️</p>
+      <p class="hint">轻触，让光点散开 ❤️</p>
     </section>
   </main>
 
@@ -271,12 +272,12 @@
     const context = canvas.getContext("2d");
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let particles = [];
-    let links = [];
     let sparks = [];
     let beatUntil = 0;
     let pointer = { x: -1000, y: -1000, active: false };
     let canvasSize = { width: 0, height: 0 };
     const particleColors = ["#ffb8c5", "#ff7897", "#ef4f79", "#d93365", "#fff0eb"];
+    let particleSprites = [];
 
     for (let i = 0; i < 12; i++) {
       const heart = document.createElement("span");
@@ -291,8 +292,8 @@
 
     function heartOutline(width, height) {
       const points = [];
-      const scaleX = Math.min(width * .46 / 16, height * .43 / 11);
-      const scaleY = Math.min(height * .43 / 11, width * .46 / 16);
+      const scaleX = Math.min(width * .39 / 16, height * .38 / 11);
+      const scaleY = Math.min(height * .38 / 11, width * .39 / 16);
 
       for (let i = 0; i <= 240; i++) {
         const t = (i / 240) * Math.PI * 2;
@@ -320,51 +321,27 @@
       return inside;
     }
 
-    function isInsideHeart(x, y, polygon) {
-      let inside = false;
-      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-        const a = polygon[i];
-        const b = polygon[j];
-        if ((a.y > y) !== (b.y > y) &&
-            x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
-          inside = !inside;
-        }
-      }
-      return inside;
-    }
-
-    function connectParticles(points, spacing) {
-      const cellSize = spacing * 1.7;
-      const buckets = new Map();
-      const key = (x, y) => `${x},${y}`;
-      const cells = points.map((point, index) => {
-        const cellX = Math.floor(point.x / cellSize);
-        const cellY = Math.floor(point.y / cellSize);
-        const cellKey = key(cellX, cellY);
-        if (!buckets.has(cellKey)) buckets.set(cellKey, []);
-        buckets.get(cellKey).push(index);
-        return { cellX, cellY };
-      });
-      const result = [];
-      const maxDistance = spacing * 1.72;
-
-      points.forEach((point, index) => {
-        const cell = cells[index];
-        for (let ox = -1; ox <= 1; ox++) {
-          for (let oy = -1; oy <= 1; oy++) {
-            const nearby = buckets.get(key(cell.cellX + ox, cell.cellY + oy)) || [];
-            for (const otherIndex of nearby) {
-              if (otherIndex <= index) continue;
-              const other = points[otherIndex];
-              const distance = Math.hypot(point.x - other.x, point.y - other.y);
-              if (distance < maxDistance) {
-                result.push({ a: index, b: otherIndex, strength: 1 - distance / maxDistance });
-              }
-            }
-          }
-        }
-      });
-      return result;
+    function makeParticleSprite(color) {
+      const sprite = document.createElement("canvas");
+      sprite.width = 32;
+      sprite.height = 32;
+      const spriteContext = sprite.getContext("2d");
+      const glow = spriteContext.createRadialGradient(16, 16, 0, 16, 16, 16);
+      glow.addColorStop(0, color);
+      glow.addColorStop(.12, color);
+      glow.addColorStop(.34, color);
+      glow.addColorStop(1, "rgba(255,120,155,0)");
+      spriteContext.fillStyle = glow;
+      spriteContext.fillRect(0, 0, 32, 32);
+      spriteContext.beginPath();
+      spriteContext.fillStyle = color;
+      spriteContext.arc(16, 16, 6.5, 0, Math.PI * 2);
+      spriteContext.fill();
+      spriteContext.beginPath();
+      spriteContext.fillStyle = "#e85279";
+      spriteContext.arc(16, 16, 2, 0, Math.PI * 2);
+      spriteContext.fill();
+      return sprite;
     }
 
     function resizeCanvas() {
@@ -380,39 +357,63 @@
       const ys = outline.map((point) => point.y);
       const left = Math.min(...xs), right = Math.max(...xs);
       const top = Math.min(...ys), bottom = Math.max(...ys);
-      const spacing = Math.max(4.6, rect.width / 44);
-      const candidates = [];
+      particles = [];
+      sparks = [];
+      particleSprites = particleColors.map(makeParticleSprite);
 
+      function addParticle(x, y, radius, opacity) {
+        particles.push({
+          x: x + (Math.random() - .5) * 2,
+          y: y + (Math.random() - .5) * 2,
+          homeX: x,
+          homeY: y,
+          vx: 0,
+          vy: 0,
+          radius,
+          phase: Math.random() * Math.PI * 2,
+          palette: Math.floor(Math.random() * particleColors.length),
+          opacity
+        });
+      }
+
+      const centerX = rect.width / 2, centerY = rect.height / 2;
+      for (let i = 0; i < outline.length - 1; i += 5) {
+        const point = outline[i];
+        const dx = point.x - centerX, dy = point.y - centerY;
+        const distance = Math.hypot(dx, dy) || 1;
+        const offset = (Math.random() - .5) * 4;
+        addParticle(
+          point.x + dx / distance * offset,
+          point.y + dy / distance * offset,
+          1.3 + Math.random() * 1.5,
+          .76 + Math.random() * .24
+        );
+      }
+
+      const spacing = Math.max(12, rect.width / 14);
       let row = 0;
-      for (let y = top; y <= bottom; y += spacing, row++) {
+      for (let y = top + spacing * .45; y < bottom; y += spacing, row++) {
         const rowOffset = row % 2 ? spacing / 2 : 0;
-        for (let x = left + rowOffset; x <= right; x += spacing) {
-          const point = {
-            x: x + (Math.random() - .5) * spacing * .28,
-            y: y + (Math.random() - .5) * spacing * .28
-          };
-          if (isInsideHeart(point.x, point.y, outline)) candidates.push(point);
+        for (let x = left + spacing * .4 + rowOffset; x < right; x += spacing) {
+          const jitterX = (Math.random() - .5) * spacing * .48;
+          const jitterY = (Math.random() - .5) * spacing * .48;
+          const px = x + jitterX, py = y + jitterY;
+          if (!isInsideHeart(px, py, outline)) continue;
+          if (particles.some((particle) => Math.hypot(particle.homeX - px, particle.homeY - py) < spacing * .82)) continue;
+          addParticle(px, py, .9 + Math.random() * 1.45, .56 + Math.random() * .38);
         }
       }
 
-      const stride = Math.max(1, Math.ceil(candidates.length / 520));
-      particles = [];
-      for (let i = 0; i < candidates.length; i += stride) {
-        const target = candidates[i];
-        particles.push({
-          x: target.x + (Math.random() - .5) * 2,
-          y: target.y + (Math.random() - .5) * 2,
-          homeX: target.x,
-          homeY: target.y,
-          vx: 0,
-          vy: 0,
-          radius: .75 + Math.random() * 1.15,
-          phase: Math.random() * Math.PI * 2,
-          palette: Math.floor(Math.random() * particleColors.length),
-          opacity: .58 + Math.random() * .42
-        });
+      for (let i = 0; i < 28; i++) {
+        const point = outline[Math.floor(Math.random() * (outline.length - 1))];
+        const dx = point.x - centerX, dy = point.y - centerY;
+        const distance = Math.hypot(dx, dy) || 1;
+        const scatter = 7 + Math.random() * 22;
+        const px = point.x + dx / distance * scatter;
+        const py = point.y + dy / distance * scatter;
+        if (px < 4 || px > rect.width - 4 || py < 4 || py > rect.height - 4) continue;
+        addParticle(px, py, .55 + Math.random() * .95, .32 + Math.random() * .42);
       }
-      links = connectParticles(particles, spacing);
     }
 
     function drawParticles(now) {
@@ -426,67 +427,53 @@
       const dt = Math.min(32, now - (drawParticles.lastTime || now)) / 1000;
       drawParticles.lastTime = now;
       const activeBeat = Math.max(0, (beatUntil - now) / 720);
-      const beatScale = 1 + .09 * activeBeat * Math.sin((1 - activeBeat) * Math.PI * 3);
+      const beatScale = 1 + .035 * activeBeat * Math.sin((1 - activeBeat) * Math.PI * 3);
       const centerX = width / 2, centerY = height / 2;
       const pointerRadius = Math.max(42, width * .29);
 
       for (const particle of particles) {
-        const idle = reduceMotion ? 0 : Math.sin(now / 680 + particle.phase) * .75;
+        const idle = reduceMotion ? 0 : Math.sin(now / 820 + particle.phase) * 1.25;
         let targetX = centerX + (particle.homeX - centerX) * beatScale;
         let targetY = centerY + (particle.homeY - centerY) * beatScale;
         targetX += idle;
-        targetY += reduceMotion ? 0 : Math.cos(now / 760 + particle.phase) * .75;
+        targetY += reduceMotion ? 0 : Math.cos(now / 910 + particle.phase) * 1.25;
 
         if (pointer.active) {
           const dx = particle.x - pointer.x;
           const dy = particle.y - pointer.y;
           const distance = Math.hypot(dx, dy);
           if (distance < pointerRadius && distance > .01) {
-            const force = Math.pow(1 - distance / pointerRadius, 2) * 25;
+            const force = Math.pow(1 - distance / pointerRadius, 2) * 34;
             targetX += (dx / distance) * force;
             targetY += (dy / distance) * force;
           }
         }
 
-        particle.vx += ((targetX - particle.x) * 46 - particle.vx * 9) * dt;
-        particle.vy += ((targetY - particle.y) * 46 - particle.vy * 9) * dt;
+        particle.vx += ((targetX - particle.x) * 34 - particle.vx * 8.5) * dt;
+        particle.vy += ((targetY - particle.y) * 34 - particle.vy * 8.5) * dt;
         particle.x += particle.vx * dt;
         particle.y += particle.vy * dt;
       }
 
-      const connectionAlpha = reduceMotion ? .11 : .085 + .025 * Math.sin(now / 600);
-      context.lineWidth = .65;
-      context.strokeStyle = `rgba(229, 71, 112, ${connectionAlpha})`;
-      context.beginPath();
-      for (const link of links) {
-        const a = particles[link.a], b = particles[link.b];
-        context.moveTo(a.x, a.y);
-        context.lineTo(b.x, b.y);
-      }
-      context.stroke();
-
       const glow = context.createRadialGradient(centerX, centerY, 1, centerX, centerY, width * .48);
-      glow.addColorStop(0, "rgba(255, 110, 147, .13)");
-      glow.addColorStop(.58, "rgba(248, 91, 132, .045)");
+      glow.addColorStop(0, "rgba(255, 110, 147, .08)");
+      glow.addColorStop(.58, "rgba(248, 91, 132, .025)");
       glow.addColorStop(1, "rgba(248, 91, 132, 0)");
       context.fillStyle = glow;
       context.fillRect(0, 0, width, height);
 
-      const palettes = particleColors.map(() => []);
       for (const particle of particles) {
-        palettes[particle.palette].push(particle);
+        const twinkle = reduceMotion ? .9 : .7 + .3 * Math.sin(now / 520 + particle.phase);
+        const size = particle.radius * (4.2 + twinkle * 1.2);
+        context.globalAlpha = particle.opacity * twinkle;
+        context.drawImage(
+          particleSprites[particle.palette],
+          particle.x - size / 2,
+          particle.y - size / 2,
+          size,
+          size
+        );
       }
-      context.shadowBlur = 0;
-      palettes.forEach((group, palette) => {
-        context.fillStyle = particleColors[palette];
-        for (const particle of group) {
-          const twinkle = reduceMotion ? .9 : .72 + .28 * Math.sin(now / 390 + particle.phase);
-          context.globalAlpha = particle.opacity * twinkle;
-        context.beginPath();
-          context.arc(particle.x, particle.y, particle.radius * (.88 + twinkle * .16), 0, Math.PI * 2);
-        context.fill();
-        }
-      });
       context.globalAlpha = 1;
 
       sparks = sparks.filter((spark) => spark.life > 0);
@@ -542,6 +529,16 @@
       const x = event?.clientX ? event.clientX - rect.left : rect.width / 2;
       const y = event?.clientY ? event.clientY - rect.top : rect.height / 2;
       emitBurst(x, y);
+      const spreadRadius = Math.max(55, rect.width * .42);
+      for (const particle of particles) {
+        const dx = particle.x - x, dy = particle.y - y;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= spreadRadius) continue;
+        const angle = distance > 1 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
+        const force = Math.pow(1 - distance / spreadRadius, 1.5) * (65 + Math.random() * 48);
+        particle.vx += Math.cos(angle) * force;
+        particle.vy += Math.sin(angle) * force;
+      }
 
       if (event && event.clientX) {
         const ring = document.createElement("span");
