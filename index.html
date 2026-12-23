@@ -71,6 +71,60 @@
       padding: 24px;
     }
 
+    .heart-stage {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: clamp(270px, 72vw, 340px);
+      aspect-ratio: 1;
+    }
+
+    .heart-orbit {
+      position: absolute;
+      inset: 8%;
+      border: 1px solid rgba(222, 92, 128, .22);
+      border-radius: 50%;
+      transform: rotate(-18deg);
+      animation: orbitGlow 3.2s ease-in-out infinite;
+    }
+
+    .orbit-dot {
+      position: absolute;
+      top: 7%;
+      left: 23%;
+      width: 9px;
+      height: 9px;
+      border: 2px solid #fff7f4;
+      border-radius: 50%;
+      background: #f18aa2;
+      box-shadow: 0 0 12px rgba(241, 138, 162, .72);
+    }
+
+    .twinkle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      animation: twinkle 2.4s ease-in-out infinite;
+    }
+
+    .twinkle::before,
+    .twinkle::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, .95);
+      box-shadow: 0 0 8px rgba(255, 255, 255, .8);
+      transform: translate(-50%, -50%);
+    }
+
+    .twinkle::before { width: 2px; height: 14px; }
+    .twinkle::after { width: 14px; height: 2px; }
+    .twinkle.one { top: 19%; left: 18%; }
+    .twinkle.two { top: 28%; right: 14%; animation-delay: .8s; transform: scale(.72); }
+    .twinkle.three { bottom: 20%; right: 20%; animation-delay: 1.5s; transform: scale(.65); }
+
     h1 {
       margin: 0;
       color: #bd4b70;
@@ -80,6 +134,8 @@
     }
 
     .heart-button {
+      position: relative;
+      z-index: 1;
       width: clamp(170px, 48vw, 250px);
       aspect-ratio: 1;
       border: 0;
@@ -172,8 +228,19 @@
       to { transform: translateY(-115vh) rotate(-45deg); opacity: 0; }
     }
 
+    @keyframes orbitGlow {
+      0%, 100% { opacity: .48; scale: .96; }
+      50% { opacity: .9; scale: 1.02; }
+    }
+
+    @keyframes twinkle {
+      0%, 100% { opacity: .35; }
+      50% { opacity: 1; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .heart-button { animation-duration: 2.5s; }
+      .heart-orbit, .twinkle, .float-heart { animation: none; }
     }
   </style>
 </head>
@@ -182,19 +249,25 @@
     <div class="hearts" id="hearts" aria-hidden="true"></div>
     <section class="content">
       <h1>心跳</h1>
-      <button class="heart-button" id="heartButton" type="button" aria-label="点一下让心跳动">
-        <svg class="heart" viewBox="0 0 200 200" aria-hidden="true">
-          <defs>
-            <linearGradient id="heartGradient" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#ff98aa"/>
-              <stop offset=".55" stop-color="#f54c7a"/>
-              <stop offset="1" stop-color="#c91f58"/>
-            </linearGradient>
-          </defs>
-          <path class="heart-main" d="M100 174 C82 158 28 119 18 75 C8 31 62 10 100 48 C138 10 192 31 182 75 C172 119 118 158 100 174 Z"/>
-          <ellipse class="heart-shine" cx="67" cy="65" rx="18" ry="10" transform="rotate(-35 67 65)"/>
-        </svg>
-      </button>
+      <div class="heart-stage">
+        <div class="heart-orbit" aria-hidden="true"><span class="orbit-dot"></span></div>
+        <span class="twinkle one" aria-hidden="true"></span>
+        <span class="twinkle two" aria-hidden="true"></span>
+        <span class="twinkle three" aria-hidden="true"></span>
+        <button class="heart-button" id="heartButton" type="button" aria-label="点一下让心跳动">
+          <svg class="heart" viewBox="0 0 200 200" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartGradient" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#ff98aa"/>
+                <stop offset=".55" stop-color="#f54f7c"/>
+                <stop offset="1" stop-color="#cf285e"/>
+              </linearGradient>
+            </defs>
+            <path class="heart-main" d="M100 174 C82 158 28 119 18 75 C8 31 62 10 100 48 C138 10 192 31 182 75 C172 119 118 158 100 174 Z"/>
+            <ellipse class="heart-shine" cx="67" cy="65" rx="18" ry="10" transform="rotate(-35 67 65)"/>
+          </svg>
+        </button>
+      </div>
       <p class="hint">点一下心 ❤️</p>
     </section>
   </main>
@@ -237,8 +310,8 @@
       }
     });
 
-    heartButton.addEventListener("animationend", () => {
-      heartButton.classList.remove("beat");
+    heartButton.addEventListener("animationend", (event) => {
+      if (event.animationName === "beatNow") heartButton.classList.remove("beat");
     });
   </script>
 </body>
