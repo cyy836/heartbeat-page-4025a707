@@ -79,27 +79,6 @@
       aspect-ratio: 1;
     }
 
-    .heart-orbit {
-      position: absolute;
-      inset: 8%;
-      border: 1px solid rgba(222, 92, 128, .22);
-      border-radius: 50%;
-      transform: rotate(-18deg);
-      animation: orbitGlow 3.2s ease-in-out infinite;
-    }
-
-    .orbit-dot {
-      position: absolute;
-      top: 7%;
-      left: 23%;
-      width: 9px;
-      height: 9px;
-      border: 2px solid #fff7f4;
-      border-radius: 50%;
-      background: #f18aa2;
-      box-shadow: 0 0 12px rgba(241, 138, 162, .72);
-    }
-
     .twinkle {
       position: absolute;
       width: 14px;
@@ -159,22 +138,42 @@
 
     .heart {
       display: block;
-      width: 78%;
-      height: 78%;
-      margin: 11%;
+      width: 100%;
+      height: 100%;
       overflow: visible;
     }
 
-    .heart-main {
-      fill: url(#heartGradient);
-      stroke: #fff;
-      stroke-width: 8;
-      stroke-linejoin: round;
-      filter: drop-shadow(0 10px 10px rgba(211, 77, 118, .32));
+    .heart-particles {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
 
-    .heart-shine {
-      fill: rgba(255,255,255,.72);
+    .pulse-wave {
+      width: clamp(180px, 54vw, 230px);
+      height: 34px;
+      margin: -18px 0 -12px;
+      overflow: visible;
+    }
+
+    .pulse-wave .wave-base,
+    .pulse-wave .wave-trace {
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .pulse-wave .wave-base {
+      stroke: rgba(207, 55, 98, .2);
+      stroke-width: 2;
+    }
+
+    .pulse-wave .wave-trace {
+      stroke: #e85279;
+      stroke-width: 2.5;
+      stroke-dasharray: 24 180;
+      animation: traceWave 2.2s linear infinite;
+      filter: drop-shadow(0 0 3px rgba(232, 82, 121, .55));
     }
 
     .hint {
@@ -228,19 +227,19 @@
       to { transform: translateY(-115vh) rotate(-45deg); opacity: 0; }
     }
 
-    @keyframes orbitGlow {
-      0%, 100% { opacity: .48; scale: .96; }
-      50% { opacity: .9; scale: 1.02; }
-    }
-
     @keyframes twinkle {
       0%, 100% { opacity: .35; }
       50% { opacity: 1; }
     }
 
+    @keyframes traceWave {
+      from { stroke-dashoffset: 204; }
+      to { stroke-dashoffset: 0; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       .heart-button { animation-duration: 2.5s; }
-      .heart-orbit, .twinkle, .float-heart { animation: none; }
+      .pulse-wave .wave-trace, .twinkle, .float-heart { animation: none; }
     }
   </style>
 </head>
@@ -250,24 +249,17 @@
     <section class="content">
       <h1>心跳</h1>
       <div class="heart-stage">
-        <div class="heart-orbit" aria-hidden="true"><span class="orbit-dot"></span></div>
         <span class="twinkle one" aria-hidden="true"></span>
         <span class="twinkle two" aria-hidden="true"></span>
         <span class="twinkle three" aria-hidden="true"></span>
-        <button class="heart-button" id="heartButton" type="button" aria-label="点一下让心跳动">
-          <svg class="heart" viewBox="0 0 200 200" aria-hidden="true">
-            <defs>
-              <linearGradient id="heartGradient" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#ff98aa"/>
-                <stop offset=".55" stop-color="#f54f7c"/>
-                <stop offset="1" stop-color="#cf285e"/>
-              </linearGradient>
-            </defs>
-            <path class="heart-main" d="M100 174 C82 158 28 119 18 75 C8 31 62 10 100 48 C138 10 192 31 182 75 C172 119 118 158 100 174 Z"/>
-            <ellipse class="heart-shine" cx="67" cy="65" rx="18" ry="10" transform="rotate(-35 67 65)"/>
-          </svg>
+        <button class="heart-button" id="heartButton" type="button" aria-label="点一下让粒子爱心跳动">
+          <canvas class="heart-particles" id="heartCanvas" aria-hidden="true"></canvas>
         </button>
       </div>
+      <svg class="pulse-wave" viewBox="0 0 220 44" aria-hidden="true">
+        <path class="wave-base" d="M4 23h66l10-1 9-15 12 31 12-24 10 9h103"/>
+        <path class="wave-trace" d="M4 23h66l10-1 9-15 12 31 12-24 10 9h103"/>
+      </svg>
       <p class="hint">点一下心 ❤️</p>
     </section>
   </main>
@@ -275,6 +267,11 @@
   <script>
     const heartButton = document.getElementById("heartButton");
     const hearts = document.getElementById("hearts");
+    const canvas = document.getElementById("heartCanvas");
+    const context = canvas.getContext("2d");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let particles = [];
+    let beatUntil = 0;
 
     for (let i = 0; i < 12; i++) {
       const heart = document.createElement("span");
@@ -287,10 +284,105 @@
       hearts.appendChild(heart);
     }
 
+    function heartOutline(width, height) {
+      const points = [];
+      const scaleX = Math.min(width * .46 / 16, height * .43 / 11);
+      const scaleY = Math.min(height * .43 / 11, width * .46 / 16);
+
+      for (let i = 0; i <= 240; i++) {
+        const t = (i / 240) * Math.PI * 2;
+        const x = 16 * Math.pow(Math.sin(t), 3);
+        const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) -
+          2 * Math.cos(3 * t) - Math.cos(4 * t);
+        points.push({
+          x: width / 2 + x * scaleX,
+          y: height / 2 - (y + 6) * scaleY
+        });
+      }
+      return points;
+    }
+
+    function isInsideHeart(x, y, polygon) {
+      let inside = false;
+      for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+        const a = polygon[i];
+        const b = polygon[j];
+        if ((a.y > y) !== (b.y > y) &&
+            x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) {
+          inside = !inside;
+        }
+      }
+      return inside;
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const outline = heartOutline(rect.width, rect.height);
+      const xs = outline.map((point) => point.x);
+      const ys = outline.map((point) => point.y);
+      const left = Math.min(...xs), right = Math.max(...xs);
+      const top = Math.min(...ys), bottom = Math.max(...ys);
+      particles = [];
+
+      while (particles.length < 460) {
+        const x = left + Math.random() * (right - left);
+        const y = top + Math.random() * (bottom - top);
+        if (isInsideHeart(x, y, outline)) {
+          particles.push({
+            x, y,
+            radius: 1 + Math.random() * 1.45,
+            phase: Math.random() * Math.PI * 2,
+            drift: 1 + Math.random() * 2
+          });
+        }
+      }
+    }
+
+    function drawParticles(now) {
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width, height = rect.height;
+      context.clearRect(0, 0, width, height);
+      const pulse = now < beatUntil
+        ? 1 + .14 * Math.sin((1 - (beatUntil - now) / 720) * Math.PI * 3)
+        : 1;
+      context.save();
+      context.translate(width / 2, height / 2);
+      context.scale(pulse, pulse);
+      context.translate(-width / 2, -height / 2);
+
+      for (const particle of particles) {
+        const shimmer = reduceMotion ? .82 : .62 + .38 * Math.sin(now / 430 + particle.phase);
+        const sway = reduceMotion ? 0 : Math.sin(now / 780 + particle.phase) * particle.drift;
+        const gradient = context.createLinearGradient(0, particle.y, width, particle.y + 30);
+        gradient.addColorStop(0, `rgba(255, 169, 187, ${shimmer})`);
+        gradient.addColorStop(.55, `rgba(249, 83, 126, ${shimmer})`);
+        gradient.addColorStop(1, `rgba(204, 39, 91, ${shimmer})`);
+        context.beginPath();
+        context.fillStyle = gradient;
+        context.shadowColor = `rgba(240, 74, 119, ${shimmer * .56})`;
+        context.shadowBlur = 5;
+        context.arc(particle.x + sway, particle.y, particle.radius, 0, Math.PI * 2);
+        context.fill();
+      }
+
+      context.restore();
+      window.requestAnimationFrame(drawParticles);
+    }
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+    window.requestAnimationFrame(drawParticles);
+
     function beat(event) {
       heartButton.classList.remove("beat");
       void heartButton.offsetWidth;
       heartButton.classList.add("beat");
+      beatUntil = performance.now() + 720;
 
       if (event && event.clientX) {
         const ring = document.createElement("span");
