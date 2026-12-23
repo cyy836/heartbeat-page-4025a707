@@ -171,8 +171,9 @@
     .pulse-wave .wave-trace {
       stroke: #e85279;
       stroke-width: 2.5;
-      stroke-dasharray: 24 180;
-      animation: traceWave 2.2s linear infinite;
+      stroke-dasharray: 28 192;
+      stroke-dashoffset: 28;
+      animation: traceWave 1.2s linear infinite;
       filter: drop-shadow(0 0 3px rgba(232, 82, 121, .55));
     }
 
@@ -234,13 +235,16 @@
     }
 
     @keyframes traceWave {
-      from { stroke-dashoffset: 204; }
-      to { stroke-dashoffset: 0; }
+      0%, 8% { stroke-dashoffset: 28; opacity: 0; }
+      55% { stroke-dashoffset: 0; opacity: 1; }
+      62% { stroke-dashoffset: -28; opacity: 1; }
+      100% { stroke-dashoffset: -192; opacity: 0; }
     }
 
     @media (prefers-reduced-motion: reduce) {
       .heart-button { animation-duration: 2.5s; }
       .pulse-wave .wave-trace, .twinkle, .float-heart { animation: none; }
+      .pulse-wave .wave-trace { stroke-dasharray: none; stroke-dashoffset: 0; opacity: .75; }
     }
   </style>
 </head>
@@ -258,8 +262,8 @@
         </button>
       </div>
       <svg class="pulse-wave" viewBox="0 0 220 44" aria-hidden="true">
-        <path class="wave-base" d="M4 23h66l10-1 9-15 12 31 12-24 10 9h103"/>
-        <path class="wave-trace" d="M4 23h66l10-1 9-15 12 31 12-24 10 9h103"/>
+        <path class="wave-base" pathLength="220" d="M4 23 H48 C53 23 54 18 60 18 C66 18 67 23 72 23 H94 L99 27 L104 22 L109 5 L115 39 L121 17 L126 23 H148 C154 23 157 14 165 14 C173 14 176 23 184 23 H216"/>
+        <path class="wave-trace" pathLength="220" d="M4 23 H48 C53 23 54 18 60 18 C66 18 67 23 72 23 H94 L99 27 L104 22 L109 5 L115 39 L121 17 L126 23 H148 C154 23 157 14 165 14 C173 14 176 23 184 23 H216"/>
       </svg>
       <p class="hint">轻触，让光点散开 ❤️</p>
     </section>
@@ -367,7 +371,7 @@
       sparks = [];
       particleSprites = particleColors.map(makeParticleSprite);
 
-      function addParticle(x, y, radius, opacity, sparkleChance = .16, flowAngle = Math.random() * Math.PI * 2) {
+      function addParticle(x, y, radius, opacity) {
         particles.push({
           x: x + (Math.random() - .5) * 2,
           y: y + (Math.random() - .5) * 2,
@@ -378,16 +382,13 @@
           radius,
           phase: Math.random() * Math.PI * 2,
           palette: Math.floor(Math.random() * particleColors.length),
-          sparkle: Math.random() < sparkleChance,
-          flowAngle,
           opacity
         });
       }
 
       const centerX = rect.width / 2, centerY = rect.height / 2;
-      for (let i = 0; i < outline.length - 1; i += 6) {
+      for (let i = 0; i < outline.length - 1; i += 5) {
         const point = outline[i];
-        const next = outline[Math.min(i + 6, outline.length - 1)];
         const dx = point.x - centerX, dy = point.y - centerY;
         const distance = Math.hypot(dx, dy) || 1;
         const offset = (Math.random() - .5) * 4;
@@ -395,13 +396,11 @@
           point.x + dx / distance * offset,
           point.y + dy / distance * offset,
           1.3 + Math.random() * 1.5,
-          .76 + Math.random() * .24,
-          .52,
-          Math.atan2(next.y - point.y, next.x - point.x)
+          .76 + Math.random() * .24
         );
       }
 
-      const spacing = Math.max(12, rect.width / 14);
+      const spacing = Math.max(10.5, rect.width / 15);
       let row = 0;
       for (let y = top + spacing * .45; y < bottom; y += spacing, row++) {
         const rowOffset = row % 2 ? spacing / 2 : 0;
@@ -411,35 +410,19 @@
           const px = x + jitterX, py = y + jitterY;
           if (!isInsideHeart(px, py, outline)) continue;
           if (particles.some((particle) => Math.hypot(particle.homeX - px, particle.homeY - py) < spacing * .82)) continue;
-          addParticle(
-            px,
-            py,
-            .9 + Math.random() * 1.45,
-            .56 + Math.random() * .38,
-            .1,
-            Math.atan2(py - centerY, px - centerX) + Math.PI / 2
-          );
+          addParticle(px, py, .9 + Math.random() * 1.45, .56 + Math.random() * .38);
         }
       }
 
-      for (let i = 0; i < 18; i++) {
-        const pointIndex = Math.floor(Math.random() * (outline.length - 1));
-        const point = outline[pointIndex];
-        const next = outline[(pointIndex + 6) % (outline.length - 1)];
+      for (let i = 0; i < 24; i++) {
+        const point = outline[Math.floor(Math.random() * (outline.length - 1))];
         const dx = point.x - centerX, dy = point.y - centerY;
         const distance = Math.hypot(dx, dy) || 1;
         const scatter = 7 + Math.random() * 22;
         const px = point.x + dx / distance * scatter;
         const py = point.y + dy / distance * scatter;
         if (px < 4 || px > rect.width - 4 || py < 4 || py > rect.height - 4) continue;
-        addParticle(
-          px,
-          py,
-          .55 + Math.random() * .95,
-          .32 + Math.random() * .42,
-          .12,
-          Math.atan2(next.y - point.y, next.x - point.x)
-        );
+        addParticle(px, py, .55 + Math.random() * .95, .32 + Math.random() * .42);
       }
     }
 
@@ -491,32 +474,15 @@
 
       for (const particle of particles) {
         const twinkle = reduceMotion ? .9 : .58 + .42 * (.5 + .5 * Math.sin(now / 520 + particle.phase));
-        if (particle.sparkle) {
-          const size = particle.radius * (2.5 + twinkle * .8);
-          context.globalAlpha = particle.opacity * twinkle;
-          context.drawImage(
-            particleSprites[particle.palette],
-            particle.x - size / 2,
-            particle.y - size / 2,
-            size,
-            size
-          );
-        } else {
-          const angle = particle.flowAngle + now / 6500;
-          const trail = 2.4 + twinkle * 2;
-          context.globalAlpha = particle.opacity * (.62 + twinkle * .25);
-          context.strokeStyle = particleColors[particle.palette];
-          context.lineWidth = Math.max(.7, particle.radius * .36);
-          context.lineCap = "round";
-          context.beginPath();
-          context.moveTo(particle.x - Math.cos(angle) * trail, particle.y - Math.sin(angle) * trail);
-          context.lineTo(particle.x, particle.y);
-          context.stroke();
-          context.fillStyle = particleColors[particle.palette];
-          context.beginPath();
-          context.arc(particle.x, particle.y, Math.max(.55, particle.radius * .45), 0, Math.PI * 2);
-          context.fill();
-        }
+        const size = particle.radius * (3 + twinkle * .75);
+        context.globalAlpha = particle.opacity * twinkle;
+        context.drawImage(
+          particleSprites[particle.palette],
+          particle.x - size / 2,
+          particle.y - size / 2,
+          size,
+          size
+        );
       }
       context.globalAlpha = 1;
 
